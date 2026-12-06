@@ -22,3 +22,14 @@ Live at https://seylalalken.com/letsgo
 3. Put the project URL and publishable key (`sb_publishable_...`) in `config.js`.
 
 Prices other than ones the group enters are rough prototype estimates.
+
+## Security
+- No secrets live in this repo. `config.js` holds only the Supabase project URL and
+  publishable key, which are public by design; the secret key is never used here.
+- The browser can only call the functions in `setup.sql`, and each needs a trip's
+  exact random id, so trips can't be listed or read without their link.
+- Everything loaded from the database is cleaned (types, lengths, allowed values,
+  https-only links) and escaped before display, so saved text can't run as code.
+- A Content-Security-Policy limits the page to talking to this Supabase project,
+  the page sends no referrer (trip links don't leak to outside sites), and it
+  refuses to be embedded in other sites.
