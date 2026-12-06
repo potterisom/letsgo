@@ -260,7 +260,7 @@ function vAnswers(){
   ${q(4,"Where would you stay?","This is how we settle resort vs. apartment.",`<div class="grid" style="gap:10px">${STAYS.map(([s,l])=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px"><span>${l}</span><div class="row" style="gap:6px">${[["love","Love it"],["ok","Fine"],["no","No thanks"]].map(([v,vl])=>`<button class="seg" data-s="${s}" data-v="${v}" aria-pressed="${d.stay[s]===v}" style="min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;border:1.5px solid ${d.stay[s]===v?"var(--ink)":"var(--line)"};background:${d.stay[s]===v?"var(--ink)":"transparent"};color:${d.stay[s]===v?"var(--bg)":"var(--ink)"}">${vl}</button>`).join("")}</div></div>`).join("")}</div>`)}
   ${q(5,"Any deal-breakers?","Things that would really ruin it for you.",`<div class="row">${DEALS.map(([k,l])=>`<label class="chip" style="padding:8px 14px"><input type="checkbox" class="dl" value="${k}" ${d.deal.includes(k)?"checked":""}> ${l}</label>`).join("")}</div>`)}
   ${q(6,"Your dream for this trip","Optional, one line. The group sees it on the plan.",`<input id="dream" maxlength="140" value="${esc(d.dream)}" placeholder="e.g. Swim in a cenote, eat everything" style="width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;font-size:16px">`)}
-  <div class="row" style="margin-top:22px;justify-content:flex-end"><span class="tiny" id="hint">${left?"Use all 100 points to save.":""}</span><button class="btn hot" id="saveA" ${left?"disabled style=\"opacity:.5\"":""}>Save my answers</button></div>`}
+  <div class="row" style="margin-top:22px;justify-content:space-between">${own(S.people,key(d.name))?`<button class="btn ghost" id="clrA">Clear my answers</button>`:"<span></span>"}<div class="row"><span class="tiny" id="hint">${left?"Use all 100 points to save.":""}</span><button class="btn hot" id="saveA" ${left?"disabled style=\"opacity:.5\"":""}>Save my answers</button></div></div>`}
 bind.answers=()=>{
   const w=$("#who");if(w){w.onsubmit=e=>{e.preventDefault();startAs($("#nm").value);render()};document.querySelectorAll("[data-name]").forEach(b=>b.onclick=()=>{startAs(b.dataset.name);render()});return}
   $("#swap").onclick=()=>{draft=null;me=null;render()};
@@ -272,6 +272,8 @@ bind.answers=()=>{
   document.querySelectorAll(".seg").forEach(b=>b.onclick=()=>{draft.stay[b.dataset.s]=b.dataset.v;keepScroll()});
   document.querySelectorAll(".dl").forEach(c=>c.onchange=()=>{draft.deal=[...document.querySelectorAll(".dl:checked")].map(x=>x.value)});
   $("#dream").oninput=e=>{draft.dream=e.target.value};
+  const ca=$("#clrA");if(ca){let armed=false,tm;ca.onclick=()=>{if(!armed){armed=true;ca.textContent="Click again to clear";ca.style.borderColor="var(--a)";ca.style.color="var(--a)";tm=setTimeout(()=>{armed=false;ca.textContent="Clear my answers";ca.style.borderColor="";ca.style.color=""},4000);return}
+    clearTimeout(tm);const k=key(draft.name),nm=draft.name;delete S.people[k];draft=null;me=null;location.hash="trip";save(`Cleared ${nm}'s answers`,{deleted:[k]})}};
   $("#saveA").onclick=()=>{draft.sample=false;draft.at=new Date().toLocaleDateString("en-US");const pk=key(draft.name);S.people[pk]=JSON.parse(JSON.stringify(draft));location.hash="plan";save("Saved! Here's the plan with your answers in it.",{person:pk})}};
 function keepScroll(){const y=window.scrollY;render();window.scrollTo(0,y)}
 
