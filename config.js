@@ -3,6 +3,6 @@
 // can only be opened with its exact private link.
 // Leave them empty to run in preview mode (answers stay in each person's browser).
 window.LETSGO_DB = {
-  url: "",   // e.g. "https://abcdefgh.supabase.co"
-  key: ""    // e.g. "sb_publishable_..."
+  url: "https://crwgzumpxgjtkeoxumtr.supabase.co",
+  key: "sb_publishable_Y_FGgDfLrig8XEY6ruuZ-Q_mKB0uro2"
 };
