@@ -103,7 +103,7 @@ function cleanTrip(t){t=t&&typeof t==="object"?t:{};
   let start=okDate(t.start)||"2027-03-20",end=okDate(t.end)||"2027-03-27";const span=(new Date(end)-new Date(start))/864e5;if(!(span>=1&&span<=30)){end=new Date(new Date(start).getTime()+7*864e5).toISOString().slice(0,10)}
   const opts=(Array.isArray(t.options)?t.options:[]).slice(0,2).map((o,i)=>({id:i?"B":"A",name:str(o&&o.name,60)||"Option "+(i?"B":"A"),mid:[...new Set((Array.isArray(o&&o.mid)?o.mid:[]).filter(city))].slice(0,3)}));
   while(opts.length<2)opts.push({id:opts.length?"B":"A",name:"Option "+(opts.length?"B":"A"),mid:[]});
-  return {name:str(t.name,60)||"Trip",organizer:str(t.organizer,40),start,end,arrive:city(t.arrive)||"cancun",depart:city(t.depart)||"cdmx",flightIn:num(t.flightIn,0,20000,0),flightOut:num(t.flightOut,0,20000,0),flightNote:str(t.flightNote,200),
+  return {name:str(t.name,60)||"Trip",organizer:str(t.organizer,40),start,end,arrive:city(t.arrive)||"cancun",depart:city(t.depart)||"cdmx",flightIn:num(t.flightIn,0,20000,0),flightOut:num(t.flightOut,0,20000,0),flightNote:str(t.flightNote,200),maxNights:Math.round(num(t.maxNights,0,30,0)),
     invited:[...new Set((Array.isArray(t.invited)?t.invited:[]).map(x=>str(x,40).trim()).filter(Boolean))].slice(0,40),options:opts}}
 function cleanPerson(p,k){p=p&&typeof p==="object"?p:{};
   return {name:str(p.name,40).trim()||str(k,40)||"Someone",sample:p.sample===true,budget:num(p.budget,0,100000,1600),
@@ -139,7 +139,7 @@ const newId=name=>{const b=new Uint8Array(10);crypto.getRandomValues(b);const r=
 const recent=()=>{try{const L=JSON.parse(localStorage.getItem("letsgo-recent")||"[]");return (Array.isArray(L)?L:[]).filter(x=>x&&typeof x.id==="string"&&/^[a-z0-9-]{12,80}$/.test(x.id)).map(x=>({id:x.id,name:str(x.name,60)}))}catch(e){return[]}};
 function remember(){try{const L=recent().filter(x=>x.id!==TRIP);L.unshift({id:TRIP,name:S.trip.name});localStorage.setItem("letsgo-recent",JSON.stringify(L.slice(0,8)))}catch(e){}}
 function template(){const d=new Date(),f=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`,a=new Date(d.getFullYear(),d.getMonth(),d.getDate()+30),e=new Date(a.getFullYear(),a.getMonth(),a.getDate()+7);
-  return {name:"",organizer:"",start:f(a),end:f(e),arrive:"cancun",depart:"cdmx",flightIn:0,flightOut:0,flightNote:"",invited:[],options:[{id:"A",name:"Caribbean coast",mid:["tulum","bacalar"]},{id:"B",name:"Yucatán + Oaxaca",mid:["valladolid","merida","oaxaca"]}]}}
+  return {name:"",organizer:"",start:f(a),end:f(e),arrive:"cancun",depart:"cdmx",flightIn:0,flightOut:0,flightNote:"",maxNights:5,invited:[],options:[{id:"A",name:"Caribbean coast",mid:["tulum","bacalar"]},{id:"B",name:"Yucatán + Oaxaca",mid:["valladolid","merida","oaxaca"]}]}}
 const shareURL=()=>location.origin+location.pathname+"?trip="+TRIP;
 async function refresh(){if(!DB||document.hidden)return;try{const s=await dbLoad();if(JSON.stringify(s)!==JSON.stringify(S)){S=s;const v=view();if(v==="plan"||v==="trip")keepScroll()}}catch(e){}}
 
@@ -158,6 +158,8 @@ const dot=name=>`<span class="dot" style="background:${pcol(name)}">${esc(String
 function dist(a,b){const R=6371,r=x=>x*Math.PI/180,[la1,lo1]=LIB[a].ll,[la2,lo2]=LIB[b].ll,dl=r(la2-la1),dn=r(lo2-lo1);const h=Math.sin(dl/2)**2+Math.cos(r(la1))*Math.cos(r(la2))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function legs(cs){const out=[];for(let i=1;i<cs.length;i++){const a=cs[i-1],b=cs[i];let L;if(LIB[a].r!==LIB[b].r)L={a,b,mode:"flight",h:2,cost:95};else{const km=dist(a,b)*1.3;L={a,b,mode:"bus",h:Math.max(1,km/70),cost:Math.max(6,km*.07)}}const f=legFound(a,b);if(f&&f.pp>0){L.cost=+f.pp;L.real=f}out.push(L)}return out}
 const route=o=>[S.trip.arrive,...o.mid.filter(c=>c!==S.trip.arrive&&c!==S.trip.depart),S.trip.depart].filter((c,i,a)=>LIB[c]&&a.indexOf(c)===i);
+// Max nights per stop from Setup. If it is too small to fill the trip, use the smallest cap that can.
+const capFor=(k,N,minN)=>S.trip.maxNights?Math.max(S.trip.maxNights,Math.ceil(N/k),minN):N;
 function fitRaw(p,c){let s=0;for(const[t]of TYPES)s+=(p.points?.[t]||0)*LIB[c].s[t]/3;return s/100}
 function solve(opt,ps){
   const cs=route(opt),k=cs.length,N=nights(),lg=legs(cs);
@@ -178,7 +180,8 @@ function solve(opt,ps){
     if(P.feasible){if(!fair||mn>fair.min+1e-9||(Math.abs(mn-fair.min)<1e-9&&mean>fair.mean))fair=P;if(!maj||mean>maj.mean+1e-9||(Math.abs(mean-maj.mean)<1e-9&&mn>maj.min))maj=P}
     if(!close||over<close.over-1e-9||(Math.abs(over-close.over)<1e-9&&mn>close.min))close=P}
   function stays(i){if(i===k)return evalPlan();for(const s of sts[i]){st[i]=s;stays(i+1)}}
-  function split(i,left){if(i===k-1){if(left<minN)return;n[i]=left;return stays(0)}for(let x=minN;x<=left-minN*(k-1-i);x++){n[i]=x;split(i+1,left-x)}}
+  const cap=capFor(k,N,minN);
+  function split(i,left){if(i===k-1){if(left<minN||left>cap)return;n[i]=left;return stays(0)}for(let x=minN;x<=Math.min(cap,left-minN*(k-1-i));x++){n[i]=x;split(i+1,left-x)}}
   if(ps.length)split(0,N);
   const best=fair||close;
   return best&&{opt,cs,lg,longbus,flights,...best,people:ps,maj,usedFallback:!fair};
@@ -305,7 +308,7 @@ function vPlan(){
    <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:14px">
      <span class="tag ${isWin?"ok":"warn"}" style="align-self:flex-start">${isWin?`The fairest plan: option ${esc(P.opt.id)}`:`Option ${esc(P.opt.id)}: best version, not the pick`}</span>
      <h1>${esc(P.opt.name)}</h1>
-     <p style="margin:0;font-size:18px">${cs.map((c,i)=>`${esc(LIB[c].n)} <span class="mute">(${P.n[i]}n)</span>`).join(" → ")}</p>
+     <p style="margin:0;font-size:18px">${cs.map((c,i)=>`${esc(LIB[c].n)} <span class="mute">(${P.n[i]}n)</span>`).join(" → ")}</p>${S.trip.maxNights?`<p class="tiny" style="margin:-6px 0 0">At most ${capFor(cs.length,nights(),2)} nights in one place (set in Setup).</p>`:""}
      <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:auto">
       ${[["per person",money(P.cost)],["least happy",Math.round(P.min)+"/100"],["fits budgets",fits+" of "+ps.length]].map(([l,v])=>`<div style="background:var(--soft);border-radius:14px;padding:12px"><b style="font:800 clamp(20px,2.4vw,28px) Sora,sans-serif;white-space:nowrap">${v}</b><div class="tiny">${l}</div></div>`).join("")}
      </div>
@@ -406,18 +409,20 @@ function vSetup(){if(!setupDraft)setupDraft=JSON.parse(JSON.stringify(S.trip));c
   const rec=creating?recent():[];
   return `${creating?`<h1>Plan a group trip</h1><p class="mute" style="max-width:700px">Set up the trip, then share its private link with your group. Only people with the link can see it. This prototype covers 8 destinations in Mexico.</p>${rec.length?`<div class="row" style="margin-top:12px"><span class="small mute">Your recent trips:</span>${rec.map(r=>`<a class="chip" style="padding:8px 14px;text-decoration:none" href="?trip=${encodeURIComponent(r.id)}">${esc(r.name||r.id)}</a>`).join("")}<button class="btn ghost" id="clrRecent" style="min-height:36px;padding:6px 14px">Clear this list</button></div><p class="tiny" style="margin:6px 0 0">Saved only in this browser.</p>`:""}`:`<h1>Trip setup</h1><p class="mute">For the organizer. Changes apply for everyone once saved.</p>`}
   <section class="card" style="margin-top:18px"><h2>Basics</h2><div class="grid g3" style="margin-top:14px">${inp("tn","Trip name",t.name,"text",'placeholder="e.g. Spring break Mexico" maxlength="60"')}${inp("to","Organizer",t.organizer,"text",'placeholder="Your first name" maxlength="40"')}${inp("ti","Who's invited (comma separated)",t.invited.join(", "),"text",'placeholder="e.g. Katherine, Nathan, Andy"')}
-   ${inp("ts","First day",t.start,"date")}${inp("te","Last day",t.end,"date")}${sel("ta","Fly into",t.arrive)}${sel("td","Fly home from",t.depart)}${inp("fi","Flight there, per person ($)",t.flightIn,"number","min=0")}${inp("fo","Flight home, per person ($)",t.flightOut,"number","min=0")}</div></section>
+   ${inp("ts","First day",t.start,"date")}${inp("te","Last day",t.end,"date")}${sel("ta","Fly into",t.arrive)}${sel("td","Fly home from",t.depart)}${inp("fi","Flight there, per person ($)",t.flightIn,"number","min=0")}${inp("fo","Flight home, per person ($)",t.flightOut,"number","min=0")}${inp("mx","Max nights in one place",t.maxNights||"","number",'min="1" max="30" placeholder="No limit"')}</div></section>
   <section class="grid g2" style="margin-top:18px">${t.options.map((o,i)=>`<div class="card"><div class="row"><span class="dot" style="background:${i?"var(--a)":"var(--b)"}">${esc(o.id)}</span><h2>Option ${esc(o.id)}</h2></div>
    <div style="margin-top:12px">${inp("on"+i,"Name",o.name)}</div><p class="small mute" style="margin:14px 0 8px">Stops in between, in order (click to add or remove):</p>
    <div class="row">${opts.filter(([k])=>k!==t.arrive&&k!==t.depart).map(([k,c])=>{const n=o.mid.indexOf(k);return `<button class="chip mid" data-o="${i}" data-c="${k}" style="padding:8px 14px;${n>=0?"background:var(--ink);color:var(--bg)":""}">${n>=0?`<b>${n+1}</b> `:""}${esc(c.n)}</button>`}).join("")}</div>
    <p class="small" style="margin:12px 0 0"><b>Route:</b> ${[t.arrive,...o.mid,t.depart].map(c=>esc(LIB[c].n)).join(" → ")}</p></div>`).join("")}</section>
   <div class="row" style="margin-top:22px;justify-content:space-between">${creating?"<span></span>":`<button class="btn ghost" id="clr">Clear sample answers</button>`}<button class="btn hot" id="saveS">${creating?"Create trip and get link":"Save setup"}</button></div>`}
-bind.setup=()=>{const t=setupDraft,rd=()=>{t.name=$("#tn").value;t.organizer=$("#to").value;t.invited=$("#ti").value.split(",").map(x=>x.trim()).filter(Boolean);t.start=$("#ts").value||t.start;t.end=$("#te").value||t.end;t.arrive=$("#ta").value;t.depart=$("#td").value;t.flightIn=+$("#fi").value||0;t.flightOut=+$("#fo").value||0;t.options.forEach((o,i)=>o.name=$("#on"+i).value)};
+bind.setup=()=>{const t=setupDraft,rd=()=>{t.name=$("#tn").value;t.organizer=$("#to").value;t.invited=$("#ti").value.split(",").map(x=>x.trim()).filter(Boolean);t.start=$("#ts").value||t.start;t.end=$("#te").value||t.end;t.arrive=$("#ta").value;t.depart=$("#td").value;t.flightIn=+$("#fi").value||0;t.flightOut=+$("#fo").value||0;t.maxNights=Math.max(0,Math.min(30,Math.round(+$("#mx").value||0)));t.options.forEach((o,i)=>o.name=$("#on"+i).value)};
   document.querySelectorAll(".mid").forEach(b=>b.onclick=()=>{rd();const o=t.options[+b.dataset.o],c=b.dataset.c,i=o.mid.indexOf(c);if(i>=0)o.mid.splice(i,1);else if(o.mid.length<3)o.mid.push(c);else toast("Up to 3 stops in between");keepScroll()});
   ["#ta","#td"].forEach(s=>$(s).onchange=()=>{rd();t.options.forEach(o=>o.mid=o.mid.filter(c=>c!==t.arrive&&c!==t.depart));keepScroll()});
   if($("#clrRecent"))$("#clrRecent").onclick=()=>{try{localStorage.removeItem("letsgo-recent")}catch(e){}keepScroll()};
   if($("#clr"))$("#clr").onclick=()=>{const n=people().filter(p=>p.sample).length;if(!n)return toast("No sample answers left");const gone=Object.keys(S.people).filter(k=>S.people[k].sample);for(const k of gone)delete S.people[k];save(`Removed ${n} sample answers`,{deleted:gone})};
   $("#saveS").onclick=async()=>{rd();if(pd(t.end)<=pd(t.start))return toast("The last day must be after the first day");if((pd(t.end)-pd(t.start))/864e5>30)return toast("Keep trips to 30 days or fewer");
+    if(t.maxNights){const N=Math.round((pd(t.end)-pd(t.start))/864e5);for(const o of t.options){const k=new Set([t.arrive,...o.mid.filter(c=>c!==t.arrive&&c!==t.depart),t.depart]).size;
+      if(k*t.maxNights<N)return toast(`Option ${o.id} has ${k} stops, so with at most ${t.maxNights} nights each it covers only ${k*t.maxNights} of ${N} nights. Raise the max or add a stop.`)}}
     if(creating){if(!t.name.trim())return toast("Give the trip a name");if(!t.organizer.trim())return toast("Add your name as organizer");if(!t.invited.map(key).includes(key(t.organizer)))t.invited.unshift(t.organizer.trim());
       const id=newId(t.name),btn=$("#saveS");btn.disabled=true;btn.textContent="Creating…";
       try{await rpc("letsgo_create",{p_trip:id,p_data:{v:1,trip:t}});location.href="?trip="+id+"#trip"}catch(e){btn.disabled=false;btn.textContent="Create trip and get link";toast("Couldn't create the trip: "+e.message)}return}
